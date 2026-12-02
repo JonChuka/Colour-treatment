@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Colour Treatment</title>
+<style>
+:root{--bg:#121212;--pn:#181818;--ln:#2a2a2a;--tx:#e6e6e6;--mu:#858585;--ac:#A3EB76;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{height:100%;margin:0;background:var(--bg);color:var(--tx);font:12px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input{font:inherit;color:inherit}
+button{background:none;border:1px solid var(--ln);border-radius:4px;padding:4px 9px;cursor:pointer}
+button:hover{border-color:#444}
+button.on{border-color:var(--ac);color:var(--ac)}
+button.pri{background:var(--ac);color:#111;border-color:var(--ac);font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+#app{display:grid;grid-template-columns:1fr 288px;grid-template-rows:44px 1fr;height:100%}
+header{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--ln);background:var(--pn)}
+header b{letter-spacing:.04em;font-weight:600}header b i{color:var(--ac);font-style:normal}
+header span{color:var(--mu);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.left{display:flex;flex-direction:column;min-width:0;min-height:0}
+.stage{flex:1;min-height:0;overflow:auto;display:flex;padding:24px;background:#0c0c0c}
+.frame{margin:auto;position:relative;flex:none}
+.frame.check{background:repeating-conic-gradient(#3a3a3a 0 25%,#262626 0 50%) 0 0/16px 16px}
+.frame.black{background:#000}.frame.white{background:#fff}
+.frame canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.frame.px canvas{image-rendering:pixelated}
+#oc{display:none}
+.div{position:absolute;top:0;bottom:0;width:17px;margin-left:-8px;cursor:ew-resize;display:none;touch-action:none}
+.div::before{content:"";position:absolute;left:8px;top:0;bottom:0;width:1px;background:var(--ac)}
+.div::after{content:"";position:absolute;left:3px;top:calc(50% - 9px);width:11px;height:18px;background:var(--ac);border-radius:3px}
+.empty{margin:auto;color:var(--mu);text-align:center;padding:60px;border:1px dashed #333;border-radius:4px}
+.stage.drag{outline:1px solid var(--ac);outline-offset:-6px}
+.tb{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-top:1px solid var(--ln);background:var(--pn)}
+.tb .sp{flex:1}.tb .seg{display:flex}.tb .seg button{border-radius:0;margin-left:-1px}.tb .seg button:first-child{border-radius:4px 0 0 4px;margin:0}.tb .seg button:last-child{border-radius:0 4px 4px 0}
+.sw{width:22px;height:22px;padding:0}
+aside{border-left:1px solid var(--ln);background:var(--pn);overflow:auto;padding:12px}
+h3{margin:14px 0 8px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);font-weight:500}
+h3:first-child{margin-top:0}
+.row{margin-bottom:10px}
+.row .t{display:flex;align-items:center;gap:6px}
+.row label{flex:1}
+input[type=range]{width:100%;accent-color:var(--ac);margin:4px 0 0;height:14px}
+.num{width:48px;background:var(--bg);border:1px solid var(--ln);border-radius:4px;padding:2px 4px;text-align:right}
+.num:focus,.hex:focus{outline:1px solid var(--ac)}
+.rs{padding:1px 6px;color:var(--mu)}
+.col{display:flex;gap:8px;align-items:center}
+.col input[type=color]{width:34px;height:28px;padding:0;border:1px solid var(--ln);background:none;border-radius:4px}
+.hex{flex:1;background:var(--bg);border:1px solid var(--ln);border-radius:4px;padding:5px 8px;text-transform:uppercase;font-family:ui-monospace,Menlo,monospace}
+.btns{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.note{color:var(--mu);font-size:11px;margin-top:10px}
+@media(max-width:760px){html,body{height:auto}#app{grid-template-columns:1fr;grid-template-rows:44px 70vh auto;height:auto}aside{border-left:0;border-top:1px solid var(--ln)}}
+</style></head><body>
+<div id="app">
+<header><b>COLOUR<i>/</i>TREATMENT</b><button id="up">Upload</button><span id="fn">No image</span></header>
+<div class="left">
+ <div class="stage" id="stage"><div class="empty" id="empty">Drop a PNG, JPEG or WebP here<br>or use Upload</div>
+  <div class="frame check" id="frame" style="display:none"><canvas id="tc"></canvas><canvas id="oc"></canvas><div class="div" id="dv"></div></div></div>
+ <div class="tb">
+  <div class="seg" id="modes"><button data-m="treated" class="on">Treated</button><button data-m="original">Original</button><button data-m="split">Split</button></div>
+  <button id="zo">−</button><span id="zl" style="min-width:42px;text-align:center">100%</span><button id="zi">+</button><button id="fit" class="on">Fit</button><button id="z1">100%</button>
+  <span class="sp"></span><span style="color:var(--mu)">Background</span>
+  <button class="sw" data-b="black" style="background:#000" title="Black"></button><button class="sw" data-b="white" style="background:#fff" title="White"></button><button class="sw on" data-b="check" style="background:repeating-conic-gradient(#555 0 25%,#222 0 50%) 0 0/8px 8px" title="Checkerboard"></button>
+ </div>
+</div>
+<aside>
+ <h3>Colour</h3>
+ <div class="col"><input type="color" id="cp" value="#a3eb76"><input class="hex" id="hx" value="#A3EB76" maxlength="7" spellcheck="false"><button class="rs" id="cr" title="Reset">↺</button></div>
+ <h3>Adjustments</h3><div id="sl"></div>
+ <h3>Blend</h3><div id="sl2"></div>
+ <div class="btns"><button id="ra">Reset all</button><button class="pri" id="ex" disabled>Export PNG</button></div>
+ <div class="note">Exports at the original resolution through the same pipeline as the preview. Everything runs locally. Press \ to flip to the original.</div>
+</aside>
+</div>
+<input type="file" id="fi" accept="image/png,image/jpeg,image/webp" hidden>
+<script>
+const $=s=>document.querySelector(s);
+const DEF={exposure:0,contrast:0,highlights:0,shadows:0,lum:20},COL='#A3EB76';
+const P={...DEF},S={color:COL,mode:'treated',zoom:1,fit:true,split:50};
+let W=0,H=0,full=null,fctx=null,pd=null,tctx=null,name='image',raf=0;
+const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v;
+const sm=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
+
+/* ---------- rendering pipeline (shared by preview and export) ---------- */
+function makeLut(p){
+  const l=new Float32Array(256);
+  for(let i=0;i<256;i++){
+    let v=i/255;
+    v*=Math.pow(2,p.exposure/50);
+    v=clamp((v-.5)*Math.pow(3,p.contrast/100)+.5);
+    v+=p.highlights/100*.5*sm(.5,1,v);
+    v+=p.shadows/100*.5*(1-sm(0,.5,v));
+    l[i]=clamp(v);
+  }
+  return l;
+}
+const dodge=(b,s)=>b===0?0:s>=1?1:Math.min(1,b/(1-s)); // W3C Color Dodge
+function treat(src,p,hex){
+  const d=src.data,out=new ImageData(src.width,src.height),o=out.data;
+  const lut=makeLut(p),c=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255),k=p.lum/100;
+  for(let i=0;i<d.length;i+=4){
+    const a=d[i+3]; if(!a)continue;               // transparent pixels stay untouched
+    const br=lut[d[i]],bg=lut[d[i+1]],bb=lut[d[i+2]];   // layer 1: adjusted base
+    let r=dodge(br,c[0]),g=dodge(bg,c[1]),b=dodge(bb,c[2]); // layer 2: colour dodge, alpha = image alpha
+    if(k>0){                                        // layer 3: luminosity duplicate @ opacity
+      const dl=.3*br+.59*bg+.11*bb-(.3*r+.59*g+.11*b);
+      let R=r+dl,G=g+dl,B=b+dl;
+      const L=.3*R+.59*G+.11*B,mn=Math.min(R,G,B),mx=Math.max(R,G,B);
+      if(mn<0){const t=L/(L-mn);R=L+(R-L)*t;G=L+(G-L)*t;B=L+(B-L)*t}
+      if(mx>1){const t=(1-L)/(mx-L);R=L+(R-L)*t;G=L+(G-L)*t;B=L+(B-L)*t}
+      r+=(R-r)*k;g+=(G-g)*k;b+=(B-b)*k;
+    }
+    o[i]=r*255;o[i+1]=g*255;o[i+2]=b*255;o[i+3]=a;
+  }
+  return out;
+}
+function draw(){raf=0;if(pd)tctx.putImageData(treat(pd,P,S.color),0,0)}
+const sched=()=>{if(!raf)raf=requestAnimationFrame(draw)};
+
+/* ---------- image loading ---------- */
+function load(file){
+  if(!file||!/^image\/(png|jpeg|webp)$/.test(file.type))return;
+  const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{
+    W=im.naturalWidth;H=im.naturalHeight;name=file.name.replace(/\.[^.]+$/,'');
+    full=document.createElement('canvas');full.width=W;full.height=H;
+    fctx=full.getContext('2d',{willReadFrequently:true});fctx.drawImage(im,0,0);
+    const s=Math.min(1,2200/Math.max(W,H)),pw=Math.round(W*s),ph=Math.round(H*s);
+    const tc=$('#tc'),oc=$('#oc');tc.width=oc.width=pw;tc.height=oc.height=ph;
+    const octx=oc.getContext('2d');octx.imageSmoothingQuality='high';octx.drawImage(full,0,0,pw,ph);
+    pd=octx.getImageData(0,0,pw,ph);tctx=tc.getContext('2d');
+    $('#empty').style.display='none';$('#frame').style.display='';$('#ex').disabled=false;
+    $('#fn').textContent=`${file.name} · ${W}×${H}`;
+    S.fit=true;layout();draw();URL.revokeObjectURL(u);
+  };
+  im.src=u;
+}
+$('#up').onclick=()=>$('#fi').click();
+$('#fi').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+const st=$('#stage');
+st.ondragover=e=>{e.preventDefault();st.classList.add('drag')};
+st.ondragleave=()=>st.classList.remove('drag');
+st.ondrop=e=>{e.preventDefault();st.classList.remove('drag');load(e.dataTransfer.files[0])};
+
+/* ---------- view ---------- */
+function layout(){
+  if(!W)return;
+  if(S.fit)S.zoom=Math.min(8,Math.min((st.clientWidth-48)/W,(st.clientHeight-48)/H));
+  S.zoom=clamp(S.zoom,.02,16);
+  const f=$('#frame');f.style.width=W*S.zoom+'px';f.style.height=H*S.zoom+'px';
+  f.classList.toggle('px',S.zoom>2);
+  $('#zl').textContent=Math.round(S.zoom*100)+'%';$('#fit').classList.toggle('on',S.fit);
+  const m=S.mode,oc=$('#oc'),dv=$('#dv');
+  oc.style.display=m==='treated'?'none':'block';
+  oc.style.clipPath=m==='split'?`inset(0 ${100-S.split}% 0 0)`:'none';
+  dv.style.display=m==='split'?'block':'none';dv.style.left=S.split+'%';
+  document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+}
+const zoomBy=f=>{S.fit=false;S.zoom*=f;layout()};
+$('#zi').onclick=()=>zoomBy(1.25);$('#zo').onclick=()=>zoomBy(.8);
+$('#z1').onclick=()=>{S.fit=false;S.zoom=1;layout()};
+$('#fit').onclick=()=>{S.fit=true;layout()};
+st.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();zoomBy(e.deltaY<0?1.1:.9)}},{passive:false});
+new ResizeObserver(layout).observe(st);
+document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>{S.mode=b.dataset.m;layout()});
+document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{
+  $('#frame').className='frame '+b.dataset.b+($('#frame').classList.contains('px')?' px':'');
+  document.querySelectorAll('[data-b]').forEach(x=>x.classList.toggle('on',x===b));});
+addEventListener('keydown',e=>{
+  if(e.key==='\\'&&!/INPUT/.test(document.activeElement.tagName)){S.mode=S.mode==='original'?'treated':'original';layout()}});
+const dv=$('#dv');
+dv.onpointerdown=e=>{dv.setPointerCapture(e.pointerId);dv._d=1};
+dv.onpointerup=()=>dv._d=0;
+dv.onpointermove=e=>{if(!dv._d)return;const r=$('#frame').getBoundingClientRect();S.split=clamp((e.clientX-r.left)/r.width*100,0,100);layout()};
+
+/* ---------- controls ---------- */
+const ctl={};
+function slider(host,k,label,mn,mx){
+  const r=document.createElement('div');r.className='row';
+  r.innerHTML=`<div class="t"><label>${label}</label><input type="number" class="num" min="${mn}" max="${mx}"><button class="rs" title="Reset">↺</button></div><input type="range" min="${mn}" max="${mx}">`;
+  const [num,rs,rg]=[r.querySelector('.num'),r.querySelector('.rs'),r.querySelector('[type=range]')];
+  const set=v=>{v=Math.round(clamp(+v||0,mn,mx));P[k]=v;num.value=rg.value=v;sched()};
+  rg.oninput=()=>set(rg.value);num.onchange=()=>set(num.value);rs.onclick=()=>set(DEF[k]);
+  rg.ondblclick=()=>set(DEF[k]);ctl[k]=set;set(DEF[k]);host.append(r);
+}
+[['exposure','Exposure'],['contrast','Contrast'],['highlights','Highlights'],['shadows','Shadows']].forEach(a=>slider($('#sl'),a[0],a[1],-100,100));
+slider($('#sl2'),'lum','Luminosity opacity (%)',0,100);
+
+function setColor(h){
+  h=h.trim();if(h[0]!=='#')h='#'+h;
+  if(/^#[0-9a-f]{3}$/i.test(h))h='#'+[...h.slice(1)].map(c=>c+c).join('');
+  if(!/^#[0-9a-f]{6}$/i.test(h))return false;
+  S.color=h.toUpperCase();$('#cp').value=h.toLowerCase();$('#hx').value=S.color;sched();return true;
+}
+$('#cp').oninput=e=>setColor(e.target.value);
+$('#hx').onchange=e=>{if(!setColor(e.target.value))e.target.value=S.color};
+$('#cr').onclick=()=>setColor(COL);
+$('#ra').onclick=()=>{Object.keys(DEF).forEach(k=>ctl[k](DEF[k]));setColor(COL)};
+
+/* ---------- export: full-resolution, same pipeline ---------- */
+$('#ex').onclick=()=>{
+  if(!full)return;
+  const out=treat(fctx.getImageData(0,0,W,H),P,S.color);
+  const c=document.createElement('canvas');c.width=W;c.height=H;c.getContext('2d').putImageData(out,0,0);
+  c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name+'-treated.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)},'image/png');
+};
+</script></body></html>

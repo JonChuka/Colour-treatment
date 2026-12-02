@@ -1,0 +1,134 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--bg:#161616;--ln:#2b2b2b;--tx:#e6e6e6;--mu:#858585;--ac:#A3EB76;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:11px/1.4 Inter,system-ui,sans-serif;padding:12px}
+button,input{font:inherit;color:inherit}
+button{background:none;border:1px solid var(--ln);border-radius:4px;padding:5px 9px;cursor:pointer}
+button.pri{background:var(--ac);color:#111;border-color:var(--ac);font-weight:600;width:100%;padding:8px}
+button:disabled{opacity:.4}
+.pv{height:230px;display:flex;align-items:center;justify-content:center;border:1px solid var(--ln);background:repeating-conic-gradient(#3a3a3a 0 25%,#262626 0 50%) 0 0/14px 14px;margin-bottom:8px;position:relative}
+.pv canvas{max-width:100%;max-height:100%}
+.pv .e{position:absolute;color:var(--mu);text-align:center;padding:0 20px}
+.bar{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.bar .sp{flex:1}
+h3{margin:14px 0 8px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--mu);font-weight:500}
+.row{margin-bottom:9px}.t{display:flex;align-items:center;gap:6px}.t label{flex:1}
+input[type=range]{width:100%;accent-color:var(--ac);margin:3px 0 0;height:14px}
+.num{width:46px;background:#0e0e0e;border:1px solid var(--ln);border-radius:4px;padding:2px 4px;text-align:right}
+.rs{padding:0 6px;color:var(--mu)}
+.col{display:flex;gap:8px}
+.col input[type=color]{width:32px;height:28px;padding:0;border:1px solid var(--ln);background:none;border-radius:4px}
+.hex{flex:1;background:#0e0e0e;border:1px solid var(--ln);border-radius:4px;padding:5px 8px;text-transform:uppercase;font-family:ui-monospace,Menlo,monospace}
+.mode{display:flex;gap:12px;margin:12px 0 10px;color:var(--mu)}
+.mode label{display:flex;gap:5px;align-items:center;cursor:pointer}
+.mode input{accent-color:var(--ac)}
+#st{color:var(--mu);margin-top:8px;min-height:15px}
+</style></head><body>
+<div class="pv"><canvas id="cv"></canvas><div class="e" id="em">Select a layer with an image fill, or any layer to render it</div></div>
+<div class="bar"><button id="hold">Hold to compare</button><span class="sp"></span><span id="nm" style="color:var(--mu)"></span></div>
+
+<h3>Colour</h3>
+<div class="col"><input type="color" id="cp" value="#a3eb76"><input class="hex" id="hx" value="#A3EB76" maxlength="7" spellcheck="false"><button class="rs" id="cr" title="Reset">↺</button></div>
+<h3>Adjustments</h3><div id="sl"></div>
+<h3>Blend</h3><div id="sl2"></div>
+
+<div class="mode" id="mode"><label><input type="radio" name="m" value="copy" checked>New copy beside</label><label><input type="radio" name="m" value="replace">Replace fill</label></div>
+<button class="pri" id="ap" disabled>Apply to selection</button>
+<div class="bar" style="margin-top:8px"><button id="ra">Reset all</button></div>
+<div id="st"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const DEF={exposure:0,contrast:0,highlights:0,shadows:0,lum:20},COL='#A3EB76';
+const P={...DEF},S={color:COL};
+let src=null,pd=null,pw=0,ph=0,source='fill',busy=0,raf=0,saveT=0;
+const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v;
+const sm=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
+
+/* ---- rendering pipeline: Normal base + Color Dodge (clipped to alpha) + Luminosity duplicate ---- */
+function makeLut(p){const l=new Float32Array(256);for(let i=0;i<256;i++){let v=i/255;
+  v*=Math.pow(2,p.exposure/50);v=clamp((v-.5)*Math.pow(3,p.contrast/100)+.5);
+  v+=p.highlights/100*.5*sm(.5,1,v);v+=p.shadows/100*.5*(1-sm(0,.5,v));l[i]=clamp(v)}return l}
+const dodge=(b,s)=>b===0?0:s>=1?1:Math.min(1,b/(1-s));
+function treat(sd,p,hex){
+  const d=sd.data,out=new ImageData(sd.width,sd.height),o=out.data;
+  const lut=makeLut(p),c=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255),k=p.lum/100;
+  for(let i=0;i<d.length;i+=4){const a=d[i+3];if(!a)continue;
+    const br=lut[d[i]],bg=lut[d[i+1]],bb=lut[d[i+2]];
+    let r=dodge(br,c[0]),g=dodge(bg,c[1]),b=dodge(bb,c[2]);
+    if(k>0){const dl=.3*br+.59*bg+.11*bb-(.3*r+.59*g+.11*b);let R=r+dl,G=g+dl,B=b+dl;
+      const L=.3*R+.59*G+.11*B,mn=Math.min(R,G,B),mx=Math.max(R,G,B);
+      if(mn<0){const t=L/(L-mn);R=L+(R-L)*t;G=L+(G-L)*t;B=L+(B-L)*t}
+      if(mx>1){const t=(1-L)/(mx-L);R=L+(R-L)*t;G=L+(G-L)*t;B=L+(B-L)*t}
+      r+=(R-r)*k;g+=(G-g)*k;b+=(B-b)*k}
+    o[i]=r*255;o[i+1]=g*255;o[i+2]=b*255;o[i+3]=a}
+  return out}
+
+/* ---- preview ---- */
+const cv=$('#cv'),cx=cv.getContext('2d');
+function draw(){raf=0;if(!pd)return;cx.putImageData($('#hold')._h?pd:treat(pd,P,S.color),0,0)}
+const sched=()=>{if(!raf)raf=requestAnimationFrame(draw);clearTimeout(saveT);saveT=setTimeout(()=>parent.postMessage({pluginMessage:{type:'save',p:{P,color:S.color}}},'*'),400)};
+const hold=$('#hold');
+['pointerdown'].forEach(e=>hold.addEventListener(e,()=>{hold._h=1;draw()}));
+['pointerup','pointerleave'].forEach(e=>hold.addEventListener(e,()=>{if(hold._h){hold._h=0;draw()}}));
+
+function decode(bytes){return new Promise((res,rej)=>{
+  const u=URL.createObjectURL(new Blob([bytes])),im=new Image();
+  im.onload=()=>{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;
+    c.getContext('2d',{willReadFrequently:true}).drawImage(im,0,0);URL.revokeObjectURL(u);res(c)};
+  im.onerror=rej;im.src=u})}
+
+async function setImage(bytes,name,srcType){
+  src=await decode(bytes);source=srcType;
+  const s=Math.min(1,640/Math.max(src.width,src.height));pw=Math.round(src.width*s);ph=Math.round(src.height*s);
+  cv.width=pw;cv.height=ph;const t=document.createElement('canvas');t.width=pw;t.height=ph;
+  const tc=t.getContext('2d',{willReadFrequently:true});tc.imageSmoothingQuality='high';tc.drawImage(src,0,0,pw,ph);
+  pd=tc.getImageData(0,0,pw,ph);
+  $('#em').style.display='none';$('#ap').disabled=false;
+  $('#nm').textContent=`${name} · ${src.width}×${src.height}`;
+  $('#mode').style.opacity=srcType==='fill'?1:.4;
+  $('#st').textContent=srcType==='fill'?'':'Not an image layer: treated render is placed beside it.';
+  draw()}
+
+/* ---- controls ---- */
+const ctl={};
+function slider(host,k,label,mn,mx){
+  const r=document.createElement('div');r.className='row';
+  r.innerHTML=`<div class="t"><label>${label}</label><input type="number" class="num" min="${mn}" max="${mx}"><button class="rs" title="Reset">↺</button></div><input type="range" min="${mn}" max="${mx}">`;
+  const num=r.querySelector('.num'),rs=r.querySelector('.rs'),rg=r.querySelector('[type=range]');
+  const set=v=>{v=Math.round(clamp(+v||0,mn,mx));P[k]=v;num.value=rg.value=v;sched()};
+  rg.oninput=()=>set(rg.value);num.onchange=()=>set(num.value);rs.onclick=()=>set(DEF[k]);rg.ondblclick=()=>set(DEF[k]);
+  ctl[k]=set;set(P[k]);host.append(r)}
+[['exposure','Exposure'],['contrast','Contrast'],['highlights','Highlights'],['shadows','Shadows']].forEach(a=>slider($('#sl'),a[0],a[1],-100,100));
+slider($('#sl2'),'lum','Luminosity opacity (%)',0,100);
+
+function setColor(h){h=h.trim();if(h[0]!=='#')h='#'+h;
+  if(/^#[0-9a-f]{3}$/i.test(h))h='#'+[...h.slice(1)].map(c=>c+c).join('');
+  if(!/^#[0-9a-f]{6}$/i.test(h))return false;
+  S.color=h.toUpperCase();$('#cp').value=h.toLowerCase();$('#hx').value=S.color;sched();return true}
+$('#cp').oninput=e=>setColor(e.target.value);
+$('#hx').onchange=e=>{if(!setColor(e.target.value))e.target.value=S.color};
+$('#cr').onclick=()=>setColor(COL);
+$('#ra').onclick=()=>{Object.keys(DEF).forEach(k=>ctl[k](DEF[k]));setColor(COL)};
+
+/* ---- apply: full-resolution through the same pipeline (Figma caps images at 4096px) ---- */
+$('#ap').onclick=async()=>{
+  if(!src||busy)return;busy=1;$('#ap').disabled=true;$('#st').textContent='Processing…';
+  await new Promise(r=>setTimeout(r,30));
+  const s=Math.min(1,4096/Math.max(src.width,src.height)),w=Math.round(src.width*s),h=Math.round(src.height*s);
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});
+  x.imageSmoothingQuality='high';x.drawImage(src,0,0,w,h);
+  x.putImageData(treat(x.getImageData(0,0,w,h),P,S.color),0,0);
+  const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  parent.postMessage({pluginMessage:{type:'apply',bytes,source,mode:document.querySelector('[name=m]:checked').value}},'*');
+  busy=0;$('#ap').disabled=false;$('#st').textContent=s<1?'Applied (downscaled to Figma’s 4096px limit).':'Applied.'};
+
+onmessage=e=>{const m=e.data.pluginMessage;if(!m)return;
+  if(m.type==='params'&&m.p){Object.keys(DEF).forEach(k=>ctl[k](m.p.P[k]));setColor(m.p.color||COL)}
+  if(m.type==='image')setImage(m.bytes,m.name,m.source);
+  if(m.type==='none'){src=pd=null;$('#em').style.display='';$('#ap').disabled=true;$('#nm').textContent='';cx.clearRect(0,0,cv.width,cv.height)}};
+parent.postMessage({pluginMessage:{type:'ready'}},'*');
+</script></body></html>
